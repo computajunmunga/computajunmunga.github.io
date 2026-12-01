@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0f172a">
+<title>RSI 3D Symbol Map | CoinLens</title>
+<meta name="description" content="Experimental 3D visualization of per-symbol RSI across 15m, 1h, 4h and 1d timeframes.">
+<link rel="icon" href="../../assets/img/favicon/favicon.ico" type="image/x-icon">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f172a;--panel:rgba(15,23,42,.62);--line:#334155;--muted:#94a3b8;
+  --text:#e2e8f0;--cyan:#38bdf8;--green:#22c55e;--yellow:#eab308;--orange:#f97316;--red:#ef4444;
+}
+html,body{min-height:100%}
+body{
+  background:
+    radial-gradient(circle at 18% 12%,rgba(56,189,248,.12),transparent 32%),
+    radial-gradient(circle at 82% 18%,rgba(234,179,8,.08),transparent 30%),
+    radial-gradient(circle at 50% 100%,rgba(239,68,68,.07),transparent 38%),
+    #0f172a;
+  color:var(--text);font-family:'Pretendard','Segoe UI',system-ui,-apple-system,sans-serif;
+  min-height:100vh;overflow-x:hidden;
+}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 48%,rgba(2,6,23,.62) 100%)}
+a{color:#7dd3fc}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 18px 30px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--text);font-weight:800;letter-spacing:.02em}
+.brand img{width:34px;height:34px;display:block}
+.draft{display:inline-flex;align-items:center;gap:6px;color:#fde68a;background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.4);border-radius:999px;padding:5px 10px;font-size:.69rem;font-weight:800;letter-spacing:.08em}
+.draft::before{content:"";width:6px;height:6px;border-radius:50%;background:#fbbf24;box-shadow:0 0 10px #fbbf24}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:4px 0 14px}
+.eyebrow{color:#7dd3fc;font-size:.7rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-bottom:6px}
+h1{font-size:clamp(1.55rem,3.4vw,2.3rem);line-height:1.12;letter-spacing:-.03em}
+h1 span{background:linear-gradient(90deg,#38bdf8,#a3e635 45%,#fbbf24 72%,#f87171);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{color:#a8b4c7;font-size:.86rem;margin-top:7px;line-height:1.55}
+.meta{color:#cbd5e1;font-size:.76rem;text-align:right;line-height:1.6;white-space:nowrap;font-variant-numeric:tabular-nums}
+.meta b{color:#e2e8f0;font-weight:700}
+.meta .source-badge{display:inline-block;border-radius:999px;padding:2px 7px;font-size:.6rem;font-weight:900;letter-spacing:.08em;vertical-align:1px}
+.meta .source-badge.live{color:#86efac;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.34)}
+.meta .source-badge.warn{color:#fde68a;background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.34)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 246px;gap:12px;align-items:stretch}
+.canvas-wrap{position:relative;height:clamp(430px,66vh,730px);min-height:390px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:radial-gradient(circle at 50% 44%,#15253f 0%,#0f172a 58%,#0b1220 100%);box-shadow:0 24px 70px rgba(2,6,23,.45)}
+#scene{display:block;width:100%;height:100%;touch-action:none;outline:none}
+.panel{background:var(--panel);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel h2{font-size:.7rem;color:#cbd5e1;letter-spacing:.12em;text-transform:uppercase;font-weight:800}
+.legend-bar{height:9px;border-radius:999px;background:linear-gradient(90deg,#38bdf8 0%,#22c55e 30%,#eab308 50%,#f97316 70%,#ef4444 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.legend-scale{display:flex;justify-content:space-between;color:#94a3b8;font-size:.65rem;margin-top:5px;font-variant-numeric:tabular-nums}
+.legend-note{color:#94a3b8;font-size:.71rem;line-height:1.5;margin-top:7px}
+.control{display:flex;flex-direction:column;gap:5px}
+.control label{color:#94a3b8;font-size:.68rem;font-weight:700;letter-spacing:.04em}
+select,button{font:inherit;color:#e2e8f0;background:#111e34;border:1px solid #334155;border-radius:9px;padding:8px 9px;width:100%;outline:none}
+select:focus,button:focus-visible{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.18)}
+button{cursor:pointer;font-weight:700;font-size:.76rem;transition:.16s ease}
+button:hover{border-color:#475569;background:#162742}
+button.active{border-color:rgba(56,189,248,.7);background:rgba(56,189,248,.14);color:#bae6fd}
+.button-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stats{display:grid;grid-template-columns:1fr;gap:6px;margin-top:auto}
+.stat{display:flex;align-items:center;justify-content:space-between;background:rgba(15,23,42,.6);border:1px solid rgba(51,65,85,.7);border-radius:9px;padding:7px 9px;font-size:.72rem;color:#94a3b8}
+.stat strong{color:#e2e8f0;font-size:.83rem;font-variant-numeric:tabular-nums}
+.stat .cool{color:#7dd3fc}.stat .hot{color:#fca5a5}
+.hint{color:#64748b;font-size:.67rem;line-height:1.5;border-top:1px solid rgba(51,65,85,.7);padding-top:10px}
+.hint span{display:block;color:#7dd3fc;margin-top:3px}
+#tooltip{position:absolute;z-index:5;min-width:154px;max-width:240px;pointer-events:none;background:rgba(8,15,30,.94);border:1px solid rgba(125,211,252,.35);border-radius:11px;padding:9px 10px;box-shadow:0 14px 45px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#tooltip[hidden]{display:none}
+.tip-title{font-size:.8rem;font-weight:800;letter-spacing:.02em;color:#f8fafc;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 9px}
+.tip-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.67rem;color:#94a3b8}
+.tip-row b{color:#e2e8f0;font-variant-numeric:tabular-nums}
+.tip-tag{display:inline-block;margin-top:7px;font-size:.6rem;font-weight:800;letter-spacing:.06em;color:#fecaca;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.3);border-radius:999px;padding:2px 7px}
+.tip-tag.cool{color:#bae6fd;background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.3)}
+#loading{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(15,23,42,.55);color:#cbd5e1;font-size:.82rem;text-align:center;padding:24px}
+#loading[hidden]{display:none}
+#loading.error{background:rgba(15,23,42,.86)}
+#loading.error .spinner{display:none}
+.spinner{width:24px;height:24px;border-radius:50%;border:2px solid rgba(148,163,184,.25);border-top-color:#38bdf8;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.foot{display:flex;justify-content:space-between;gap:14px;color:#64748b;font-size:.69rem;line-height:1.6;border-top:1px solid rgba(51,65,85,.65);margin-top:14px;padding-top:12px}
+.foot p{max-width:760px}
+.noscript{color:#fca5a5;padding:20px;text-align:center}
+@media(max-width:820px){
+  .wrap{padding:14px 12px 24px}
+  .hero{align-items:flex-start;flex-direction:column;gap:8px}
+  .meta{text-align:left;white-space:normal}
+  .stage{grid-template-columns:1fr}
+  .canvas-wrap{height:clamp(390px,62vh,620px)}
+  .panel{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .panel .stats{grid-column:1/-1;grid-template-columns:repeat(3,1fr)}
+  .panel .hint{grid-column:1/-1}
+  .foot{flex-direction:column;gap:5px}
+}
+@media(max-width:520px){
+  .panel{grid-template-columns:1fr}
+  .panel .stats{grid-template-columns:1fr}
+  .button-row{grid-template-columns:1fr 1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  .spinner{animation:none}
+}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="brand" href="../../"><img src="../../assets/img/favicon/favicon.ico" alt=""><span>CoinLens</span></a>
+    <span class="draft">EXPERIMENTAL DRAFT</span>
+  </div>
+
+  <div class="hero">
+    <div>
+      <div class="eyebrow">RSI / symbol map</div>
+      <h1>RSI <span>3D</span> Symbol Map</h1>
+      <p class="lede">심볼별 RSI를 3차원으로 펼쳐봅니다. 위치는 15m · 1h · 4h, 색은 선택한 시간봉입니다.</p>
+    </div>
+    <div class="meta" id="meta">데이터 로딩 중…</div>
+  </div>
+
+  <div class="stage">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="scene" aria-label="심볼별 RSI 3차원 산점도"></canvas>
+      <div id="tooltip" hidden></div>
+      <div id="loading"><div class="spinner"></div><div>RSI 캐시를 불러오는 중…</div></div>
+    </div>
+
+    <aside class="panel" aria-label="3D 뷰 컨트롤">
+      <div>
+        <h2>Color legend · <span id="colorLabel">RSI 1D</span></h2>
+        <div class="legend-bar"></div>
+        <div class="legend-scale"><span>0</span><span>30</span><span>50</span><span>70</span><span>100</span></div>
+        <div class="legend-note">파랑 → 초록 → 노랑 → 빨강으로 갈수록 해당 시간봉 RSI가 높습니다. 점 크기는 1D 중립(50)에서 멀수록 커집니다.</div>
+      </div>
+
+      <div class="control">
+        <label for="colorBy">색 기준</label>
+        <select id="colorBy">
+          <option value="rsi1d">RSI 1D</option>
+          <option value="rsi4h">RSI 4H</option>
+          <option value="rsi1h">RSI 1H</option>
+          <option value="rsi15m">RSI 15M</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label for="filter">표시 범위</label>
+        <select id="filter">
+          <option value="all">전체 심볼</option>
+          <option value="extreme">1D 극단값 (≤30 / ≥70)</option>
+          <option value="majors">메이저 10</option>
+        </select>
+      </div>
+
+      <div class="button-row">
+        <button type="button" id="autoBtn" class="active" aria-pressed="true">자동회전 ON</button>
+        <button type="button" id="resetBtn">시점 초기화</button>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <div class="hint">드래그로 회전 · 휠로 확대/축소 · 점에 마우스를 올리면 값이 보입니다.<span id="refreshNote">매시 :15 자동 갱신</span></div>
+    </aside>
+  </div>
+
+  <div class="foot">
+    <p>데이터: server01 Redis RSI → Pantry 공개 API → GitHub Pages 실시간 뷰. 페이지는 매시 :15에 자동 갱신합니다. RSI는 최대 60분 지연될 수 있으며, 실험적 초안으로 투자 조언이 아닙니다.</p>
+    <p id="stamp">—</p>
+  </div>
+</div>
+<noscript><div class="noscript">이 3D 뷰를 보려면 JavaScript가 필요합니다.</div></noscript>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const LIVE_URL = 'https://getpantry.cloud/apiv1/public/4a8477043869bbc5a9736316cf3d123f';
+const MAJORS = new Set(['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','AVAXUSDT','LINKUSDT','TONUSDT']);
+const $ = (id) => document.getElementById(id);
+const wrap = $('canvasWrap');
+const canvas = $('scene');
+const tip = $('tooltip');
+const loading = $('loading');
+const metaEl = $('meta');
+const stampEl = $('stamp');
+const statsEl = $('stats');
+const autoBtn = $('autoBtn');
+const filterEl = $('filter');
+const colorEl = $('colorBy');
+const colorLabel = $('colorLabel');
+const refreshNote = $('refreshNote');
+
+const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const state = {
+  symbols: [],
+  active: new Set(),
+  filter: 'all',
+  colorBy: 'rsi1d',
+  autoRotate: !reduceMotion,
+  hoverId: null,
+  pointerDirty: false,
+  pointer: new THREE.Vector2(),
+  pointerClientX: 0,
+  pointerClientY: 0,
+  meta: null,
+  lastFetchAt: 0
+};
+
+const STOPS = [
+  [0, '#38bdf8'],
+  [30, '#22c55e'],
+  [50, '#eab308'],
+  [70, '#f97316'],
+  [100, '#ef4444']
+].map(([v, hex]) => [v, new THREE.Color(hex)]);
+const scratchColor = new THREE.Color();
+
+function rsiColor(value) {
+  const v = Math.max(0, Math.min(100, Number(value) || 0));
+  for (let i = 0; i < STOPS.length - 1; i++) {
+    const [a, ca] = STOPS[i];
+    const [b, cb] = STOPS[i + 1];
+    if (v <= b) {
+      const t = (v - a) / (b - a);
+      return scratchColor.copy(ca).lerp(cb, t);
+    }
+  }
+  return scratchColor.copy(STOPS[STOPS.length - 1][1]);
+}
+
+function parseTime(value) {
+  if (!value) return NaN;
+  const hasZone = /[zZ]$|[+-]\d\d:?\d\d$/.test(value);
+  return new Date(hasZone ? value : value + '+09:00').getTime();
+}
+
+function fmtTime(value) {
+  const ms = parseTime(value);
+  if (!Number.isFinite(ms)) return value ? String(value) : '—';
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false
+  }).format(new Date(ms)) + ' KST';
+}
+
+function setMeta(data, source) {
+  const count = state.symbols.length;
+  const updated = data && (data.updated || data.generated_at);
+  const age = Date.now() - parseTime(updated);
+  const stale = Number.isFinite(age) && age > 2 * 60 * 60 * 1000;
+  const label = source === 'LIVE' ? (stale ? 'LIVE · 2H+ 지연' : 'LIVE') : '갱신 지연';
+  const cls = source === 'LIVE' && !stale ? 'live' : 'warn';
+
+  metaEl.textContent = '';
+  const line1 = document.createElement('div');
+  const badge = document.createElement('span');
+  badge.className = 'source-badge ' + cls;
+  badge.textContent = label;
+  line1.append(badge, document.createTextNode(' ' + count + ' symbols'));
+  const line2 = document.createElement('div');
+  line2.textContent = fmtTime(updated);
+  metaEl.append(line1, line2);
+  stampEl.textContent = '기준 ' + fmtTime(updated);
+}
+
+function fail(message) {
+  loading.hidden = false;
+  loading.classList.add('error');
+  loading.textContent = '';
+  const p = document.createElement('p');
+  p.textContent = message;
+  loading.appendChild(p);
+  const a = document.createElement('a');
+  a.href = LIVE_URL;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = '실시간 RSI API 열기';
+  loading.appendChild(a);
+}
+
+function normalize(raw) {
+  if (!raw || !Array.isArray(raw.symbols)) throw new Error('invalid cache');
+  return raw.symbols.map((row) => {
+    const symbol = String(row.symbol || '').trim();
+    const rsi15m = Number(row.rsi15m);
+    const rsi1h = Number(row.rsi1h);
+    const rsi4h = Number(row.rsi4h);
+    const rsi1d = Number(row.rsi1d);
+    if (!symbol || ![rsi15m, rsi1h, rsi4h, rsi1d].every(Number.isFinite)) return null;
+    return { symbol, rsi15m, rsi1h, rsi4h, rsi1d,
+      x: rsi15m - 50, y: rsi1h - 50, z: rsi4h - 50 };
+  }).filter(Boolean);
+}
+
+async function fetchLiveData() {
+  const res = await fetch(LIVE_URL + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  const symbols = normalize(data);
+  if (!symbols.length) throw new Error('no symbols');
+  return { data, symbols };
+}
+
+fetchLiveData()
+  .then(({ data, symbols }) => {
+    state.meta = data;
+    state.symbols = symbols;
+    state.lastFetchAt = Date.now();
+    setMeta(data, 'LIVE');
+    if (setupScene(data)) loading.hidden = true;
+  })
+  .catch((err) => {
+    console.error(err);
+    fail('실시간 RSI 데이터를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.');
+  });
+
+function makeLabel(text, color, height) {
+  const fontSize = 64;
+  const pad = 26;
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = '700 ' + fontSize + 'px "Segoe UI",system-ui,sans-serif';
+  const width = Math.ceil(measure.measureText(text).width) + pad * 2;
+  const canvas2 = document.createElement('canvas');
+  canvas2.width = width;
+  canvas2.height = fontSize + pad;
+  const ctx = canvas2.getContext('2d');
+  ctx.font = '700 ' + fontSize + 'px "Segoe UI",system-ui,sans-serif';
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, width / 2, canvas2.height / 2);
+  const tex = new THREE.CanvasTexture(canvas2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false
+  }));
+  sprite.scale.set(height * (width / canvas2.height), height, 1);
+  return sprite;
+}
+
+function addLine(scene, a, b, color) {
+  const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
+  const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 });
+  scene.add(new THREE.Line(geo, mat));
+}
+
+function setupScene(data) {
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  } catch (err) {
+    console.error(err);
+    fail('이 브라우저에서 WebGL을 사용할 수 없습니다.');
+    return false;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setClearColor(0x0f172a, 0);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x0f172a, 0.0017);
+
+  const camera = new THREE.PerspectiveCamera(46, 1, 1, 1200);
+  camera.position.set(132, 102, 142);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, 0, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.enablePan = false;
+  controls.minDistance = 72;
+  controls.maxDistance = 360;
+  controls.rotateSpeed = 0.8;
+  controls.zoomSpeed = 0.8;
+  controls.autoRotate = state.autoRotate;
+  controls.autoRotateSpeed = 0.85;
+  controls.update();
+
+  scene.add(new THREE.HemisphereLight(0xbfdbfe, 0x0f172a, 1.35));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
+  keyLight.position.set(86, 120, 94);
+  scene.add(keyLight);
+  const fillLight = new THREE.DirectionalLight(0x60a5fa, 1.1);
+  fillLight.position.set(-90, -40, -80);
+  scene.add(fillLight);
+
+  const box = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(100, 100, 100)),
+    new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.55 })
+  );
+  scene.add(box);
+
+  const grid = new THREE.GridHelper(100, 10, 0x334155, 0x1e293b);
+  grid.position.y = -50;
+  if (grid.material) {
+    grid.material.transparent = true;
+    grid.material.opacity = 0.35;
+  }
+  scene.add(grid);
+
+  addLine(scene, [-55, 0, 0], [55, 0, 0], 0xf472b6);
+  addLine(scene, [0, -55, 0], [0, 55, 0], 0x38bdf8);
+  addLine(scene, [0, 0, -55], [0, 0, 55], 0xeab308);
+
+  const labelX = makeLabel('RSI 15m', '#f9a8d4', 6.2);
+  labelX.position.set(60, 4, 4);
+  scene.add(labelX);
+  const labelY = makeLabel('RSI 1h', '#7dd3fc', 6.2);
+  labelY.position.set(4, 60, 4);
+  scene.add(labelY);
+  const labelZ = makeLabel('RSI 4h', '#facc15', 6.2);
+  labelZ.position.set(4, 4, 60);
+  scene.add(labelZ);
+
+  const geometry = new THREE.SphereGeometry(0.9, 10, 10);
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.14 });
+  const pointCapacity = 2000;
+  const points = new THREE.InstancedMesh(geometry, material, pointCapacity);
+  points.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  points.frustumCulled = false;
+  scene.add(points);
+
+  const dummy = new THREE.Object3D();
+  const raycaster = new THREE.Raycaster();
+
+  function pointSize(d) {
+    const base = 0.75 + Math.abs(d.rsi1d - 50) / 50 * 0.85;
+    return MAJORS.has(d.symbol) ? base + 0.25 : base;
+  }
+
+  function rebuild() {
+    const active = new Set();
+    const count = Math.min(state.symbols.length, pointCapacity);
+    points.count = count;
+    for (let i = 0; i < count; i++) {
+      const d = state.symbols[i];
+      d.x = d.rsi15m - 50;
+      d.y = d.rsi1h - 50;
+      d.z = d.rsi4h - 50;
+      const visible = state.filter === 'all'
+        || (state.filter === 'extreme' && (d.rsi1d <= 30 || d.rsi1d >= 70))
+        || (state.filter === 'majors' && MAJORS.has(d.symbol));
+      if (visible) active.add(i);
+      dummy.position.set(d.x, d.y, d.z);
+      dummy.scale.setScalar(visible ? pointSize(d) : 0);
+      dummy.updateMatrix();
+      points.setMatrixAt(i, dummy.matrix);
+    }
+    points.instanceMatrix.needsUpdate = true;
+    state.active = active;
+    updateStats();
+  }
+
+  function recolor() {
+    const key = state.colorBy;
+    const count = Math.min(state.symbols.length, pointCapacity);
+    for (let i = 0; i < count; i++) {
+      points.setColorAt(i, rsiColor(state.symbols[i][key]));
+    }
+    if (points.instanceColor) points.instanceColor.needsUpdate = true;
+    colorLabel.textContent = 'RSI ' + key.replace('rsi', '').toUpperCase();
+    updateStats();
+  }
+
+  function updateStats() {
+    let cool = 0, hot = 0;
+    state.active.forEach((i) => {
+      const v = state.symbols[i].rsi1d;
+      if (v <= 30) cool++;
+      if (v >= 70) hot++;
+    });
+    statsEl.innerHTML = '';
+    [['표시 심볼', state.active.size, ''], ['1D ≤ 30', cool, 'cool'], ['1D ≥ 70', hot, 'hot']].forEach(([label, value, cls]) => {
+      const row = document.createElement('div');
+      row.className = 'stat';
+      const name = document.createElement('span');
+      name.textContent = label;
+      const val = document.createElement('strong');
+      val.textContent = value;
+      if (cls) val.className = cls;
+      row.append(name, val);
+      statsEl.appendChild(row);
+    });
+  }
+
+  function hideTip() {
+    tip.hidden = true;
+    state.hoverId = null;
+    state.pointerDirty = false;
+  }
+
+  function buildTip(d) {
+    tip.textContent = '';
+    const title = document.createElement('div');
+    title.className = 'tip-title';
+    title.textContent = d.symbol;
+    tip.appendChild(title);
+    const gridEl = document.createElement('div');
+    gridEl.className = 'tip-grid';
+    [['15m', d.rsi15m], ['1h', d.rsi1h], ['4h', d.rsi4h], ['1d', d.rsi1d]].forEach(([label, value]) => {
+      const row = document.createElement('div');
+      row.className = 'tip-row';
+      const k = document.createElement('span');
+      k.textContent = label;
+      const v = document.createElement('b');
+      v.textContent = Number(value).toFixed(1);
+      row.append(k, v);
+      gridEl.appendChild(row);
+    });
+    tip.appendChild(gridEl);
+    if (d.rsi1d <= 30 || d.rsi1d >= 70) {
+      const tag = document.createElement('span');
+      tag.className = 'tip-tag' + (d.rsi1d <= 30 ? ' cool' : '');
+      tag.textContent = d.rsi1d <= 30 ? '1D OVERSOLD' : '1D OVERBOUGHT';
+      tip.appendChild(tag);
+    }
+    tip.hidden = false;
+  }
+
+  function positionTip(x, y) {
+    const wr = wrap.getBoundingClientRect();
+    const tw = tip.offsetWidth || 170;
+    const th = tip.offsetHeight || 110;
+    let left = x - wr.left + 16;
+    let top = y - wr.top + 16;
+    if (left + tw > wr.width - 8) left = x - wr.left - tw - 16;
+    if (top + th > wr.height - 8) top = y - wr.top - th - 16;
+    tip.style.left = Math.max(8, left) + 'px';
+    tip.style.top = Math.max(8, top) + 'px';
+  }
+
+  function resize() {
+    const r = wrap.getBoundingClientRect();
+    const w = Math.max(280, Math.floor(r.width));
+    const h = Math.max(300, Math.floor(r.height));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(wrap);
+  window.addEventListener('resize', resize);
+  resize();
+
+  let resumeTimer = 0;
+  controls.addEventListener('start', () => {
+    controls.autoRotate = false;
+    clearTimeout(resumeTimer);
+    hideTip();
+  });
+  controls.addEventListener('end', () => {
+    clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => { controls.autoRotate = state.autoRotate; }, 2200);
+  });
+
+  autoBtn.addEventListener('click', () => {
+    state.autoRotate = !state.autoRotate;
+    controls.autoRotate = state.autoRotate;
+    autoBtn.textContent = state.autoRotate ? '자동회전 ON' : '자동회전 OFF';
+    autoBtn.classList.toggle('active', state.autoRotate);
+    autoBtn.setAttribute('aria-pressed', String(state.autoRotate));
+  });
+  if (!state.autoRotate) {
+    autoBtn.textContent = '자동회전 OFF';
+    autoBtn.classList.remove('active');
+    autoBtn.setAttribute('aria-pressed', 'false');
+  }
+
+  $('resetBtn').addEventListener('click', () => {
+    camera.position.set(132, 102, 142);
+    controls.target.set(0, 0, 0);
+    controls.update();
+    hideTip();
+  });
+
+  filterEl.addEventListener('change', () => {
+    state.filter = filterEl.value;
+    rebuild();
+    hideTip();
+  });
+  colorEl.addEventListener('change', () => {
+    state.colorBy = colorEl.value;
+    recolor();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    state.pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    state.pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    state.pointerClientX = e.clientX;
+    state.pointerClientY = e.clientY;
+    state.pointerDirty = true;
+  });
+  canvas.addEventListener('pointerleave', hideTip);
+  canvas.addEventListener('pointerdown', hideTip);
+
+  function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    if (state.pointerDirty) {
+      state.pointerDirty = false;
+      raycaster.setFromCamera(state.pointer, camera);
+      const hit = raycaster.intersectObject(points, false).find((h) => state.active.has(h.instanceId));
+      if (hit) {
+        const id = hit.instanceId;
+        if (state.hoverId !== id) {
+          state.hoverId = id;
+          buildTip(state.symbols[id]);
+        }
+        positionTip(state.pointerClientX, state.pointerClientY);
+      } else {
+        hideTip();
+      }
+    }
+    renderer.render(scene, camera);
+  }
+
+  let refreshTimer = 0;
+  let refreshing = false;
+
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    const next = new Date();
+    next.setMinutes(15, 0, 0);
+    if (next.getTime() <= Date.now() + 5000) next.setHours(next.getHours() + 1);
+    refreshNote.textContent = '다음 자동 갱신 ' + next.toLocaleTimeString('ko-KR', {
+      hour: '2-digit', minute: '2-digit', hour12: false
+    }) + ' KST';
+    refreshTimer = setTimeout(refreshLive, Math.max(5000, next.getTime() - Date.now()));
+  }
+
+  async function refreshLive() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      const { data, symbols } = await fetchLiveData();
+      state.meta = data;
+      state.symbols = symbols;
+      state.lastFetchAt = Date.now();
+      setMeta(data, 'LIVE');
+      rebuild();
+      recolor();
+      hideTip();
+    } catch (err) {
+      console.error(err);
+      setMeta(state.meta, 'DELAYED');
+    } finally {
+      refreshing = false;
+      scheduleRefresh();
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.lastFetchAt && Date.now() - state.lastFetchAt > 55 * 60 * 1000) {
+      clearTimeout(refreshTimer);
+      refreshLive();
+    }
+  });
+
+  rebuild();
+  recolor();
+  animate();
+  scheduleRefresh();
+  return true;
+}
+</script>
+</body>
+</html>
