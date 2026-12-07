@@ -320,7 +320,7 @@ async function fetchLiveData() {
   const rows = parseCSV(text);
   const symbols = normalize(rows);
   if (!symbols.length) throw new Error('no symbols');
-  const data = { updated: rows[rows.length - 1]?.symbol || '', generated_at: rows[rows.length - 1]?.symbol || '' };
+  const data = { updated: new Date().toISOString(), generated_at: new Date().toISOString() };
   return { data, symbols };
 }
 
