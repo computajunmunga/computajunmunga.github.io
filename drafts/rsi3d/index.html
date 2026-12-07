@@ -181,7 +181,7 @@ button.active{border-color:rgba(56,189,248,.7);background:rgba(56,189,248,.14);c
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const LIVE_URL = 'https://getpantry.cloud/apiv1/public/4a8477043869bbc5a9736316cf3d123f';
+const CSV_URL = './assets/data/rsi_latest.csv';
 const MAJORS = new Set(['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','AVAXUSDT','LINKUSDT','TONUSDT']);
 const $ = (id) => document.getElementById(id);
 const wrap = $('canvasWrap');
@@ -278,16 +278,30 @@ function fail(message) {
   p.textContent = message;
   loading.appendChild(p);
   const a = document.createElement('a');
-  a.href = LIVE_URL;
+  a.href = CSV_URL;
   a.target = '_blank';
   a.rel = 'noopener';
   a.textContent = '실시간 RSI API 열기';
   loading.appendChild(a);
 }
 
+function parseCSV(text) {
+  const lines = text.trim().split('\n').filter(l => l.trim());
+  if (lines.length < 2) throw new Error('empty csv');
+  const header = lines[0].split(',').map(h => h.trim());
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(',').map(c => c.trim());
+    const obj = {};
+    for (let j = 0; j < header.length; j++) obj[header[j]] = cols[j];
+    rows.push(obj);
+  }
+  return rows;
+}
+
 function normalize(raw) {
-  if (!raw || !Array.isArray(raw.symbols)) throw new Error('invalid cache');
-  return raw.symbols.map((row) => {
+  if (!raw || !Array.isArray(raw)) throw new Error('invalid csv');
+  return raw.map((row) => {
     const symbol = String(row.symbol || '').trim();
     const rsi15m = Number(row.rsi15m);
     const rsi1h = Number(row.rsi1h);
@@ -300,11 +314,13 @@ function normalize(raw) {
 }
 
 async function fetchLiveData() {
-  const res = await fetch(LIVE_URL + '?t=' + Date.now(), { cache: 'no-store' });
+  const res = await fetch(CSV_URL + '?t=' + Date.now(), { cache: 'no-store' });
   if (!res.ok) throw new Error('HTTP ' + res.status);
-  const data = await res.json();
-  const symbols = normalize(data);
+  const text = await res.text();
+  const rows = parseCSV(text);
+  const symbols = normalize(rows);
   if (!symbols.length) throw new Error('no symbols');
+  const data = { updated: rows[rows.length - 1]?.symbol || '', generated_at: rows[rows.length - 1]?.symbol || '' };
   return { data, symbols };
 }
 
