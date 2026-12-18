@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC 라스트 댄스 아레나</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#070914;color:#eef4ff;font-family:system-ui,'Malgun Gothic',sans-serif}canvas{display:block}
+.p{position:fixed;background:#0b1020d9;border:1px solid #ffffff22;border-radius:12px;padding:11px 13px;font-size:12px;z-index:2}
+#top{left:12px;top:12px;width:290px}#top h1{font-size:15px;margin:0 0 6px;color:#ffc24d}
+#bar{height:8px;border-radius:8px;background:linear-gradient(90deg,#3790ff,#43d692 50%,#ff8a35);position:relative;margin:8px 0}
+#needle{position:absolute;top:-4px;width:3px;height:16px;background:#fff;transition:left .4s}
+#rank{right:12px;top:12px;width:210px}#rank div{display:flex;justify-content:space-between;line-height:1.7;cursor:pointer}
+#log{right:12px;bottom:70px;width:230px;height:150px;overflow:hidden;line-height:1.7}
+#info{left:12px;bottom:70px;width:230px;display:none}
+#ctl{left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:5px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 16px)}
+button,input,select{font:inherit;color:#eef4ff;background:#1a2440;border:1px solid #3a4870;border-radius:8px;padding:7px 10px}button{cursor:pointer}button.on{background:#7c3aed}
+input{width:100px}.g{color:#5ce0a0}.r{color:#ff6b7c}.m{color:#93a3bd;font-size:10px}
+@media(max-width:760px){#rank,#log{display:none}#top{width:230px}#info{bottom:140px}}
+#ad{right:12px;top:236px;bottom:70px;width:300px;padding:8px;display:flex;flex-direction:column;gap:6px;z-index:3}
+#ad[hidden]{display:none}
+#adHead{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#adHead a{color:#ffc24d}#adHead button{padding:2px 8px}
+#ad iframe{flex:1;width:100%;border:0;border-radius:8px;background:#fff}
+#ad:not([hidden])~#log{display:none}
+@media(max-width:760px){#ad{left:8px;right:8px;width:auto;top:auto;bottom:150px;height:38vh}}
+</style>
+</head>
+<body>
+<div class="p" id="top"><h1>₿ 라스트 댄스 아레나</h1><div id="phase" style="font-weight:700"></div><div id="bar"><i id="needle"></i></div><div id="stat"></div><div class="m">RSI 70↑ 무대 점프 · 62↓ 나락 추락 · 객석은 뒤로 갈수록 낮은 RSI<br>※ computajunmunga.github.io 캐시 RSI · 투자 조언 아님</div></div>
+<div class="p" id="rank"></div>
+<div class="p" id="ad" hidden>
+<div id="adHead"><b>광고 · 제휴 링크</b><a href="https://deg.kr/shopbox/94e69c" target="_blank" rel="noopener sponsored">새 창에서 보기</a><button id="adClose" aria-label="광고 닫기">✕</button></div>
+<iframe id="adFrame" title="광고" data-src="https://deg.kr/shopbox/94e69c" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms"></iframe>
+</div>
+<div class="p" id="log"></div>
+<div class="p" id="info"></div>
+<div class="p" id="ctl">
+<button data-cam="auto" class="on">🎬 자동 연출</button><button data-cam="stage">무대</button><button data-cam="crowd">객석</button><button data-cam="pit">나락</button>
+<button id="dj" class="on">🎧 DJ 모드</button><select id="tf"><option value="15m">15분</option><option value="1h">1시간</option><option value="4h">4시간</option><option value="1d">1일</option></select><button id="slow">⏱ 슬로모</button><button id="snd">🔇 비트</button><button id="adBtn">🛍 광고</button><input id="find" placeholder="심볼 검색">
+</div>
+<script>
+(()=>{const ad=document.getElementById('ad'),f=document.getElementById('adFrame'),b=document.getElementById('adBtn');
+function show(on){ad.hidden=!on;b.classList.toggle('on',on);if(on&&!f.src)f.src=f.dataset.src}
+b.onclick=()=>show(ad.hidden);document.getElementById('adClose').onclick=()=>show(false);
+show(innerWidth>760)})();
+</script>
+<script type="module">
+// ---- computajunmunga.github.io 에 캐시된 RSI CSV ----
+const BASE='https://computajunmunga.github.io/assets/data/';
+const KEY={'15m':'rsi15m','1h':'rsi1h','4h':'rsi4h','1d':'rsi1d'};
+const TFS=Object.keys(KEY), TFC=['#f472b6','#38bdf8','#eab308','#2dd4bf'];
+let TF='15m', history=[];
+const statEl=document.getElementById('stat'), book={};
+let stamp='', stale=false, wsState='연결 중';
+async function csv(name){const r=await fetch(BASE+name+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status+' '+name);
+ const[head,...rows]=(await r.text()).trim().split(/\r?\n/).map(l=>l.split(','));return rows.map(c=>Object.fromEntries(head.map((h,i)=>[h,c[i]])))}
+async function load(){
+ for(const row of await csv('rsi_latest.csv')){const v=TFS.map(t=>parseFloat(row[KEY[t]]));if(row.symbol&&v.every(isFinite))book[row.symbol.replace(/USDT$/,'')]={v:Object.fromEntries(TFS.map((t,i)=>[t,v[i]])),rsi:v[TFS.indexOf(TF)]}}
+ try{history=(await csv('rsi.csv')).map(r=>({ts:r.ts,v:TFS.map(t=>parseFloat(r[KEY[t]]))})).filter(r=>r.v.every(isFinite));stamp=history[history.length-1].ts;const age=Date.now()-new Date(new Date().getFullYear()+'-'+stamp.replace(' ','T'));stale=age>12*36e5}catch(e){stamp='알 수 없음'}
+ wsState=stale?'오래된 자료':'최신'}
+let SYM;
+try{await load();const major='ETH SOL XRP BNB DOGE ADA AVAX TRX LINK DOT TON SHIB SUI NEAR APT UNI RENDER PEPE ARB'.split(' ').filter(s=>book[s]);
+ SYM=[...major,...Object.keys(book).filter(s=>s!=='BTC'&&!major.includes(s))];if(!book.BTC||!SYM.length)throw new Error('CSV에 데이터 없음')}
+catch(e){statEl.textContent='RSI 데이터 연결 실패: '+e.message;throw e}
+const MAJOR=19, N=SYM.length, $=id=>document.getElementById(id), rnd=Math.random;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
+
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x070914);scene.fog=new THREE.FogExp2(0x070914,.0045);
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.5,600);camera.position.set(0,62,118);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
+const orbit=new THREE.OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.maxPolarAngle=Math.PI*.47;orbit.minDistance=25;orbit.maxDistance=220;
+scene.add(new THREE.HemisphereLight(0xaac4ff,0x221426,1));const sun=new THREE.DirectionalLight(0xffe0b0,.9);sun.position.set(30,70,50);scene.add(sun);
+
+const std=(c,e=0)=>new THREE.MeshStandardMaterial({color:c,emissive:e,roughness:.7});
+const glow=(c,o=1)=>new THREE.MeshBasicMaterial({color:c,transparent:o<1,opacity:o,depthWrite:o===1,blending:o<1?THREE.AdditiveBlending:THREE.NormalBlending});
+function box(w,h,d,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o}
+
+// ---- 무대, 나락 ----
+box(240,1,240,std(0x151a29),0,-.6,0);
+box(50,1.4,28,std(0x20142f),0,.6,38);
+const tiles=[];for(let x=0;x<10;x++)for(let z=0;z<6;z++)tiles.push(box(4.6,.1,4.2,new THREE.MeshBasicMaterial(),-22.5+x*5,1.36,27.2+z*4.3));
+const PIT=new THREE.Vector3(0,0,66);
+const pit=new THREE.Mesh(new THREE.CircleGeometry(12,40),new THREE.MeshBasicMaterial({color:0x050000}));pit.rotation.x=-Math.PI/2;pit.position.set(0,.01,66);scene.add(pit);
+const rings=[0,1,2].map(i=>{const r=new THREE.Mesh(new THREE.TorusGeometry(1,.035,6,48),glow(0xff2a3c,.9));r.rotation.x=Math.PI/2;r.position.set(0,.2,66);scene.add(r);return r});
+const beams=[];for(let i=0;i<8;i++){const g=new THREE.ConeGeometry(4,46,20,1,true);g.translate(0,-23,0);const b=new THREE.Mesh(g,glow([0xff3ea5,0x3fd8ff,0xffc24d,0x8b5cff][i%4],.09));b.material.side=THREE.DoubleSide;b.position.set(-28+i*8,34,28+(i%2)*20);scene.add(b);beams.push(b)}
+
+// ---- 글자 ----
+function textSprite(w=256,h=64){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,fog:false}));
+ s.write=(str,col='#fff')=>{const x=c.getContext('2d');x.clearRect(0,0,w,h);x.font='bold 36px system-ui';x.textAlign='center';x.textBaseline='middle';x.lineWidth=7;x.strokeStyle='#000b';x.strokeText(str,w/2,h/2);x.fillStyle=col;x.fillText(str,w/2,h/2);t.needsUpdate=true};scene.add(s);return s}
+const pops=Array.from({length:18},()=>{const s=textSprite();s.visible=false;s.life=0;s.scale.set(9,2.25,1);return s});let popI=0;
+function pop(str,col,pos){const s=pops[popI++%pops.length];s.write(str,col);s.position.copy(pos);s.position.y+=5;s.life=1.6;s.visible=true}
+
+// ---- BTC 형님 ----
+const boss=new THREE.Group(),gold=std(0xffc24d,0x7a4300),skin=std(0xf0c49a),dark=std(0x171d27),cape=std(0x9c2635);
+box(5,6,3,gold,0,6,0,boss);box(4,4,4,skin,0,11,0,boss);box(4.4,1.2,4.4,dark,0,13.4,0,boss);for(let x=-1;x<2;x++)box(1,1.6,1,gold,x*1.6,14.8,0,boss);
+box(5.8,7,.5,cape,0,6,-2,boss);box(1.6,3,2,dark,-1.4,1.5,0,boss);box(1.6,3,2,dark,1.4,1.5,0,boss);box(.6,.5,.3,dark,-1,11.3,2.1,boss);box(.6,.5,.3,dark,1,11.3,2.1,boss);
+const bossArms=[-1,1].map(s=>{const g=new THREE.Group();g.position.set(s*3.3,8.6,0);box(1.4,5,1.6,gold,0,-2,0,g);boss.add(g);return g});
+boss.position.set(0,0,-50);scene.add(boss);box(20,1.5,14,dark,0,.2,-50);
+const bossTag=textSprite(384,64);bossTag.scale.set(18,3,1);
+
+// ---- 전광판 (중앙: 평균, 좌우: 심볼별) ----
+function panel(cw,ch,w,h,x,y,z,ry=0){const c=document.createElement('canvas');c.width=cw;c.height=ch;const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,fog:false}));m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);
+ const f=box(w+1.4,h+1.4,.4,glow(0x8b5cff),x,y,z);f.rotation.y=ry;f.translateZ(-.5);return{x:c.getContext('2d'),t,frame:f}}
+const main=panel(1024,512,68,34,0,40,-66), left=panel(512,640,26,32.5,-52,22,-48,.55), right=panel(512,640,26,32.5,52,22,-48,-.55);
+const heat=v=>v>=70?'#ff8a35':v<=30?'#3790ff':v>=50?'#5ce0a0':'#a7c4d9';
+
+// ---- 복셀 관중 (InstancedMesh: 300명을 10번의 드로우콜로) ----
+function inst(w,h,d,mat,pivotY=0){const g=new THREE.BoxGeometry(w,h,d);g.translate(0,pivotY,0);const m=new THREE.InstancedMesh(g,mat,N);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;scene.add(m);return m}
+const white=()=>std(0xffffff);
+const P={torso:inst(.95,1,.55,white()),head:inst(.8,.8,.75,skin),hair:inst(.85,.25,.8,dark),eyeL:inst(.14,.14,.06,dark),eyeR:inst(.14,.14,.06,dark),
+ armL:inst(.3,.95,.35,white(),-.4),armR:inst(.3,.95,.35,white(),-.4),legL:inst(.36,.9,.4,dark,-.42),legR:inst(.36,.9,.4,dark,-.42),stick:inst(.14,.9,.14,new THREE.MeshBasicMaterial(),.4)};
+
+const units=SYM.map((s,i)=>({i,s,rsi:book[s].rsi,beta:.6+rnd()*(i<MAJOR?.5:1.1),ph:rnd()*7,freq:.08+rnd()*.22,mode:'seat',t:0,slot:-1,pos:new THREE.Vector3((rnd()-.5)*70,0,-rnd()*35),from:new THREE.Vector3(),seat:new THREE.Vector3(),peak:0,rot:0,spin:0,size:i<MAJOR?1.3:1}));
+const labels=units.slice(0,MAJOR).map(u=>{const s=textSprite(192,64);s.write(u.s);s.scale.set(4.5,1.5,1);return s});
+const slots=Array(60).fill(null);
+const slotPos=k=>new THREE.Vector3(-22.5+(k%10)*5,1.4,27.2+Math.floor(k/10)*4.3);
+function seatSort(){units.filter(u=>u.mode==='seat').sort((a,b)=>b.rsi-a.rsi).forEach((u,k)=>{const row=Math.floor(k/32),col=k%32;u.seat.set((col-15.5)*2.7,row*.22,17-row*3.2)})}
+
+// ---- 폭죽 ----
+const PN=900,pp=new Float32Array(PN*3).fill(-99),pv=new Float32Array(PN*3),pc=new Float32Array(PN*3),pg=new THREE.BufferGeometry();
+pg.setAttribute('position',new THREE.BufferAttribute(pp,3));pg.setAttribute('color',new THREE.BufferAttribute(pc,3));
+const sparks=new THREE.Points(pg,new THREE.PointsMaterial({size:.55,vertexColors:true}));sparks.frustumCulled=false;scene.add(sparks);let pI=0;
+function burst(p,hex,n=26){const c=new THREE.Color(hex);for(let k=0;k<n;k++){const j=(pI++%PN)*3;pp.set([p.x,p.y+2,p.z],j);pv.set([(rnd()-.5)*12,4+rnd()*12,(rnd()-.5)*12],j);pc.set([c.r,c.g,c.b],j)}}
+
+// ---- 시장 ----
+let T=0,market=0,btc=55,slow=false,shake=0;
+function logLine(html){const d=document.createElement('div');d.innerHTML=html;$('log').prepend(d);while($('log').children.length>8)$('log').lastChild.remove()}
+function simulate(dt){
+ for(const u of units)u.rsi=book[u.s].rsi;
+ btc=book.BTC.rsi;
+ market=clamp((units.reduce((a,u)=>a+u.rsi,0)/N-50)/15,-1.6,1.6);
+}
+// 5분마다 캐시 파일을 다시 읽음
+setInterval(()=>load().catch(()=>{wsState='갱신 실패'}),3e5);
+function go(u,mode){u.mode=mode;u.t=0;u.from.copy(u.pos)}
+function release(u){if(u.slot>=0){slots[u.slot]=null;u.slot=-1}}
+function arc(u,to,k,height){u.pos.lerpVectors(u.from,to,k);u.pos.y+=Math.sin(k*Math.PI)*height}
+function step(u,dt){
+ u.t+=dt;u.spin=0;
+ if(u.mode==='seat'){u.pos.lerp(u.seat,1-Math.exp(-dt*3.5));
+  if(u.rsi>=70){const k=slots.indexOf(null);if(k>=0){slots[k]=u;u.slot=k;u.peak=u.rsi;go(u,'jump');if(u.i<MAJOR)logLine(`<span class="g">🚀 ${u.s} 무대 입성</span>`)}}}
+ else if(u.mode==='jump'){const k=Math.min(1,u.t/1.3);arc(u,slotPos(u.slot),k,13);u.spin=k*Math.PI*4;if(k===1){go(u,'stage');burst(u.pos,0xffc24d)}}
+ else if(u.mode==='stage'){u.pos.copy(slotPos(u.slot));u.peak=Math.max(u.peak,u.rsi);
+  if(u.rsi<62){release(u);go(u,'fall');pop(`${u.s} 나락 ↓`,'#ff6b7c',u.pos);logLine(`<span class="r">💀 ${u.s} 추락 (고점 RSI ${u.peak.toFixed(0)})</span>`)}}
+ else if(u.mode==='fall'){const k=Math.min(1,u.t/1.2);arc(u,new THREE.Vector3((u.i%9-4)*2,0,66+(u.i%5-2)*2.5),k,9);u.spin=u.t*9;if(k===1){go(u,'sink');burst(u.pos,0xff2a3c,16);shake=Math.min(1,shake+.18)}}
+ else if(u.mode==='sink'){u.pos.y=-u.t*u.t*3;u.spin=u.t*14;if(u.t>1.3){go(u,'drop');u.pos.set(u.seat.x,42,u.seat.z-20);u.from.copy(u.pos)}}
+ else if(u.mode==='drop'){const k=Math.min(1,u.t/1.5);u.pos.lerpVectors(u.from,u.seat,k*k);u.spin=(1-k)*8;if(k===1){go(u,'seat');burst(u.pos,0x3790ff,8)}}
+}
+
+// ---- 그리기 ----
+const root=new THREE.Object3D(),part=new THREE.Object3D(),mtx=new THREE.Matrix4(),col=new THREE.Color();
+function put(mesh,i,x,y,z,rx=0,rz=0,s=1){part.position.set(x,y,z);part.rotation.set(rx,0,rz);part.scale.setScalar(s);part.updateMatrix();mtx.multiplyMatrices(root.matrix,part.matrix);mesh.setMatrixAt(i,mtx)}
+let picked=null;
+function draw(u){
+ const i=u.i,b=T*8+u.ph,onStage=u.mode==='stage',air=u.mode!=='seat'&&!onStage;
+ const wave=Math.max(0,Math.sin(T*2.4-u.pos.x*.13))**6*(market>.35?1:0);
+ const hop=onStage?Math.abs(Math.sin(b))*1.1:u.mode==='seat'?wave*1.3+(u.rsi>=70?Math.abs(Math.sin(b))*.8:0):0;
+ root.position.set(u.pos.x,u.pos.y+hop,u.pos.z);
+ root.rotation.set(air?u.spin*.6:0,air?u.spin:onStage?Math.sin(T*3+u.ph)*.9:0,onStage&&u.rsi<70?Math.sin(T*18)*.3:0);
+ root.scale.setScalar(u.size*(u===picked?2:1));root.updateMatrix();
+ let al=.1,ar=-.1,leg=0;
+ if(onStage){al=-2.6+Math.sin(b)*.7;ar=-2.6-Math.sin(b)*.7;leg=Math.sin(b)*.6}
+ else if(air){al=ar=-3+Math.sin(T*25+u.ph)*.4;leg=Math.sin(T*18)*.7}
+ else{al=ar=-wave*2.8;if(u.rsi>50)ar=-2.4+Math.sin(T*4+u.ph)*.35}
+ const sad=u.mode==='seat'&&u.rsi<30?.35:0;
+ put(P.torso,i,0,1.4,0,sad);put(P.head,i,0,2.32-sad*.4,sad,sad);put(P.hair,i,0,2.84-sad*.5,sad,sad);
+ put(P.eyeL,i,-.18,2.36-sad*.4,.4+sad);put(P.eyeR,i,.18,2.36-sad*.4,.4+sad);
+ put(P.armL,i,-.65,1.82,0,al);put(P.armR,i,.65,1.82,0,ar);put(P.legL,i,-.25,.9,0,leg);put(P.legR,i,.25,.9,0,-leg);
+ put(P.stick,i,.65,1.82-Math.cos(ar)*.85,-Math.sin(ar)*.85,0,Math.sin(T*5+u.ph)*.5,u.mode==='seat'&&u.rsi>50?1:.001);
+ col.set(u.rsi>=70?0xff8a35:u.rsi<30?0x3790ff:0x43d692);P.torso.setColorAt(i,col);P.armL.setColorAt(i,col);P.armR.setColorAt(i,col);P.stick.setColorAt(i,col);
+ if(i<MAJOR){const l=labels[i];l.position.set(u.pos.x,u.pos.y+hop+5,u.pos.z);l.visible=u.pos.y>-2}
+}
+
+// ---- 화면 정보 ----
+let hud=0,sortT=0;
+const phaseName=()=>market>.65?'🔥 광란의 불장':market>.15?'📈 상승 · 입장 러시':market>-.25?'😐 눈치 보기':market>-.7?'📉 무대 붕괴 중':'🩸 공포 · 바닥권';
+function updateHud(){
+ const avg=units.reduce((a,u)=>a+u.rsi,0)/N,on=units.filter(u=>u.slot>=0),low=units.filter(u=>u.rsi<30).length;
+ $('phase').textContent=phaseName();$('needle').style.left=clamp(avg,0,100)+'%';
+ $('stat').innerHTML=`<b class="${wsState==='최신'?'g':'r'}">● ${wsState}</b> ${TF}봉 · 자료 ${stamp} · 평균 RSI <b>${avg.toFixed(1)}</b> · 무대 <b class="g">${on.length}</b> · 과매도 <b class="r">${low}</b>`;
+ $('rank').innerHTML='<b>👑 무대 RSI TOP 8</b>'+on.sort((a,b)=>b.rsi-a.rsi).slice(0,8).map(u=>`<div data-i="${u.i}"><span>${u.s}</span><span class="${u.rsi<70?'r':'g'}">${u.rsi.toFixed(1)}</span></div>`).join('');
+ if(picked){const u=picked;$('info').style.display='block';$('info').innerHTML=`<b style="font-size:17px">${u.s}</b><br>${TFS.map((t,i)=>`<div style="display:flex;gap:6px;align-items:center"><span style="width:28px">${t}</span><span style="height:8px;width:${book[u.s].v[t]*1.3}px;background:${TFC[i]}"></span>${book[u.s].v[t].toFixed(1)}</div>`).join('')}상태: ${{seat:'객석',jump:'무대로 점프',stage:u.rsi<70?'휘청거리는 중':'라스트 댄스',fall:'추락 중',sink:'나락',drop:'객석으로 낙하'}[u.mode]}<br>고점 RSI: ${u.peak?u.peak.toFixed(1):'-'}`}
+ bossTag.write(`₿ BTC 형님  RSI ${btc.toFixed(0)}`,'#ffc24d');
+ drawScreens();
+}
+function txt(x,str,px,py,size,color,align='left'){x.font=`bold ${size}px system-ui`;x.fillStyle=color;x.textAlign=align;x.fillText(str,px,py)}
+function sideScreen(p,title,color,list){const x=p.x;x.fillStyle='#090d1f';x.fillRect(0,0,512,640);txt(x,title,256,48,34,color,'center');
+ TFS.forEach((t,i)=>txt(x,t,235+i*82,90,24,t===TF?'#fff':TFC[i],'center'));
+ list.forEach((s,k)=>{const y=136+k*50;txt(x,s.slice(0,11),14,y,25,'#fff');TFS.forEach((t,i)=>{const v=book[s].v[t];x.fillStyle=heat(v)+(t===TF?'66':'22');x.fillRect(198+i*82,y-30,74,40);txt(x,v.toFixed(0),235+i*82,y,26,heat(v),'center')})});p.t.needsUpdate=true}
+function drawScreens(){
+ const x=main.x,all=SYM.concat('BTC');x.fillStyle='#090d1f';x.fillRect(0,0,1024,512);
+ txt(x,phaseName(),24,50,38,'#ffc24d');txt(x,`${dj?'🎧 DJ ':''}${TF} 무대`,1000,50,34,'#fff','right');
+ TFS.forEach((t,i)=>{const v=all.map(s=>book[s].v[t]),avg=v.reduce((a,b)=>a+b,0)/v.length,px=20+i*249;
+  x.fillStyle=t===TF?'#2a2160':'#141b34';x.fillRect(px,70,235,148);x.fillStyle=TFC[i];x.fillRect(px,70,235,7);
+  txt(x,t+' 평균 RSI',px+117,108,24,TFC[i],'center');txt(x,avg.toFixed(1),px+117,167,58,heat(avg),'center');
+  txt(x,`▲70 ${v.filter(n=>n>=70).length}   ▼30 ${v.filter(n=>n<=30).length}`,px+117,204,23,'#c7d2ea','center')});
+ // 시간대별 평균 흐름 (rsi.csv 저장 이력)
+ const X=i=>40+i*(960/Math.max(1,history.length-1)),Y=v=>470-(v-20)*3.6;
+ x.save();x.beginPath();x.rect(30,234,980,244);x.clip();
+ x.setLineDash([7,7]);x.lineWidth=2;for(const v of[30,50,70]){x.strokeStyle='#ffffff33';x.beginPath();x.moveTo(40,Y(v));x.lineTo(1000,Y(v));x.stroke();txt(x,v,34,Y(v)-4,15,'#8294b5')}x.setLineDash([]);
+ TFS.forEach((t,i)=>{x.strokeStyle=TFC[i];x.lineWidth=t===TF?6:2;x.beginPath();history.forEach((r,k)=>x[k?'lineTo':'moveTo'](X(k),Y(r.v[i])));x.stroke()});
+ const c=Math.floor(cursor)%Math.max(1,history.length),r=history[c];
+ if(r){x.fillStyle='#fff';x.fillRect(X(c)-1,234,3,244)}x.restore();
+ if(r)txt(x,`⏵ ${r.ts}  `+TFS.map((t,i)=>`${t} ${r.v[i].toFixed(1)}`).join('  '),512,502,22,'#fff','center');
+ main.t.needsUpdate=true;
+ const sorted=[...all].sort((a,b)=>book[b].v[TF]-book[a].v[TF]);
+ sideScreen(left,`🔥 ${TF} 과열 TOP 10`,'#ff8a35',sorted.slice(0,10));sideScreen(right,`🧊 ${TF} 바닥 TOP 10`,'#3790ff',sorted.slice(-10).reverse());
+}
+
+// ---- 쇼 효과 ----
+// 저장 이력 이퀄라이저 (양옆 벽)
+const EQ=96,eq=new THREE.InstancedMesh(new THREE.BoxGeometry(1.1,1,.8).translate(0,.5,0),new THREE.MeshBasicMaterial(),EQ);eq.frustumCulled=false;scene.add(eq);
+const eqO=new THREE.Object3D(),eqC=new THREE.Color();
+// 바닥을 훑는 레이저
+const lasers=Array.from({length:16},(_,i)=>{const g=new THREE.CylinderGeometry(.09,.09,80,5).translate(0,40,0);const m=new THREE.Mesh(g,glow(TFC[i%4],.3));m.position.set((i<8?-1:1)*(30+(i%8)*1.5),1,44);scene.add(m);return m});
+// 4개 시간대 모두 60 이상인 '올킬 스타' 머리 위 왕관
+const crowns=Array.from({length:30},()=>{const m=new THREE.Mesh(new THREE.TorusGeometry(.75,.18,6,5),new THREE.MeshBasicMaterial({color:0xffe45c}));m.visible=false;scene.add(m);return m});
+let cursor=0,boom=0;
+function show(dt){
+ cursor=(cursor+dt*6)%Math.max(1,history.length);
+ const ti=TFS.indexOf(TF),c=Math.floor(cursor),now=history[c]?history[c].v[ti]:50;
+ for(let i=0;i<EQ;i++){const side=i<48?-1:1,k=i%48,idx=(c-k+history.length*48)%Math.max(1,history.length),v=history[idx]?history[idx].v[ti]:50;
+  eqO.position.set(side*47,0,20-k*1.35);eqO.scale.set(1,Math.max(.5,(v-25)*.35)*(1+.18*Math.sin(T*9+k*.7)),1);eqO.updateMatrix();eq.setMatrixAt(i,eqO.matrix);
+  eqC.setHSL(clamp((70-v)/70,0,.65),.95,k===0?.85:.5);eq.setColorAt(i,eqC)}
+ eq.instanceMatrix.needsUpdate=true;eq.instanceColor.needsUpdate=true;
+ lasers.forEach((l,i)=>{l.rotation.z=(i<8?-1:1)*(.5+Math.sin(T*(1+now/60)+i*.6)*.55);l.rotation.x=Math.sin(T*.7+i)*.5-.4});
+ boom-=dt;if(boom<=0){burst(new THREE.Vector3((rnd()-.5)*70,14+rnd()*14,-20+rnd()*55),new THREE.Color(TFC[Math.floor(rnd()*4)]).getHex(),40);boom=clamp((75-now)/25,.25,1.6)}
+ const stars=units.filter(u=>TFS.every(t=>book[u.s].v[t]>=60));
+ crowns.forEach((m,i)=>{const u=stars[i];m.visible=!!u;if(u){m.position.set(u.pos.x,u.pos.y+5,u.pos.z);m.rotation.set(Math.PI/2,0,T*3)}});
+ [main,left,right].forEach((p,i)=>p.frame.material.color.setHSL((T*.08+i*.3)%1,.9,.55));
+}
+// DJ 모드: 시간대를 돌려가며 무대를 교체
+let dj=true,djT=18;
+function setTF(t){TF=t;for(const k in book)book[k].rsi=book[k].v[t];$('tf').value=t;sortT=0;hud=0;shake=.8;logLine(`<b style="color:${TFC[TFS.indexOf(t)]}">🎧 ${t} 타임 시작!</b>`)}
+
+// ---- 조작 ----
+let cam='auto';
+const VIEWS={stage:[[0,22,84],[0,4,37]],crowd:[[52,30,34],[0,0,-12]],pit:[[26,20,98],[0,0,60]]};
+function setCam(c){cam=c;document.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('on',b.dataset.cam===c))}
+document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>setCam(b.dataset.cam));
+orbit.addEventListener('start',()=>setCam('free'));
+$('slow').onclick=e=>{slow=!slow;e.target.classList.toggle('on',slow)};
+let ac=null,soundOn=false,nextBeat=0;
+$('snd').onclick=e=>{ac=ac||new AudioContext();ac.resume();soundOn=!soundOn;e.target.textContent=soundOn?'🔊 비트':'🔇 비트'};
+function beat(){if(!soundOn||ac.currentTime<nextBeat)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(40,t+.15);g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2);nextBeat=t+60/(105+Math.max(0,market)*35)}
+function focus(u){picked=u;if(u)updateHud();else $('info').style.display='none'}
+$('rank').onpointerdown=e=>{const d=e.target.closest('[data-i]');if(d)focus(units[+d.dataset.i])};
+$('find').oninput=e=>{const q=e.target.value.trim().toUpperCase();focus(q?units.find(u=>u.s===q)||units.find(u=>u.s.startsWith(q))||null:null)};
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let down=[0,0];
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{if(Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(mouse,camera);
+ // 캐릭터는 움직이므로 각 인물의 현재 위치를 기준으로 선택
+ let best=null,bd=2,p=new THREE.Vector3();units.forEach(u=>{p.copy(u.pos);p.y+=1.6;const d=ray.ray.distanceToPoint(p);if(d<bd){bd=d;best=u}});focus(best)});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+$('tf').value=TF;$('tf').onchange=e=>{dj=false;$('dj').classList.remove('on');setTF(e.target.value)};
+$('dj').onclick=e=>{dj=!dj;djT=18;e.target.classList.toggle('on',dj)};
+
+// ---- 루프 ----
+let last=performance.now(),real=0;const look=new THREE.Vector3(0,0,4),want=new THREE.Vector3(),wantLook=new THREE.Vector3(),jolt=new THREE.Vector3();
+function frame(now){
+ requestAnimationFrame(frame);const raw=clamp((now-last)/1000,0,.05);last=now;const dt=raw*(slow?.25:1);T+=dt;real+=raw;
+ camera.position.sub(jolt);
+ simulate(dt);sortT-=dt;if(sortT<=0){seatSort();sortT=5}
+ units.forEach(u=>{step(u,dt);draw(u)});Object.values(P).forEach(m=>{m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true});
+ tiles.forEach((t,i)=>t.material.color.setHSL((market>0?.08+((i%10+Math.floor(i/10))%5)*.17+T*.12:.62)%1,.8,.1+.16*Math.max(0,Math.sin(T*7-i*.7))));
+ beams.forEach((b,i)=>{b.rotation.z=Math.sin(T*1.3+i)*.55;b.rotation.x=Math.cos(T*.9+i*2)*.4;b.visible=market>-.5||Math.sin(T*9+i)>0});
+ rings.forEach((r,i)=>{const k=1-((T*.45+i/3)%1);r.scale.setScalar(1+k*11)});
+ // BTC 형님도 RSI 70을 넘으면 무대 뒤편으로 진출
+ const hot=btc>70;boss.position.lerp(want.set(0,hot?1.3:0,hot?22:-50),1-Math.exp(-dt*1.6));
+ bossArms.forEach((a,i)=>a.rotation.x=hot?-2.7+Math.sin(T*8+i*Math.PI)*.6:btc<35?.2:Math.sin(T*2+i*Math.PI)*.4);
+ boss.rotation.y=hot?Math.sin(T*3)*.4:0;bossTag.position.copy(boss.position).y+=19;
+ for(let j=0;j<PN*3;j+=3){if(pp[j+1]<-50)continue;pv[j+1]-=16*dt;pp[j]+=pv[j]*dt;pp[j+1]+=pv[j+1]*dt;pp[j+2]+=pv[j+2]*dt;if(pp[j+1]<0)pp[j+1]=-99}
+ pg.attributes.position.needsUpdate=pg.attributes.color.needsUpdate=true;
+ pops.forEach(s=>{if(!s.visible)return;s.life-=dt;s.position.y+=dt*4;s.material.opacity=Math.min(1,s.life);if(s.life<=0)s.visible=false});
+ hud-=raw;if(hud<=0){updateHud();hud=.3}
+ beat();show(dt);if(dj){djT-=raw;if(djT<=0){setTF(TFS[(TFS.indexOf(TF)+1)%4]);djT=18}}
+ if(cam!=='free'){
+  if(picked){want.set(picked.pos.x+9,12,picked.pos.z+22);wantLook.copy(picked.pos)}
+  else if(cam==='auto'){const a=Math.sin(real*.09)*.75;want.set(Math.sin(a)*112,52+Math.sin(real*.17)*14,Math.cos(a)*112);wantLook.set(0,9,-4)}
+  else{want.fromArray(VIEWS[cam][0]);wantLook.fromArray(VIEWS[cam][1])}
+  const k=1-Math.exp(-raw*1.8);camera.position.lerp(want,k);look.lerp(wantLook,k);orbit.target.copy(look)}
+ else look.copy(orbit.target);
+ orbit.update();
+ shake*=Math.exp(-raw*3);jolt.set((rnd()-.5)*shake,(rnd()-.5)*shake,0);camera.position.add(jolt);
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
