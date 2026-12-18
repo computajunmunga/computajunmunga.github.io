@@ -32,7 +32,7 @@ input{width:100px}.g{color:#5ce0a0}.r{color:#ff6b7c}.m{color:#93a3bd;font-size:1
 <div class="p" id="rank"></div>
 <div class="p" id="ad" hidden>
 <div id="adHead"><b>광고 · 제휴 링크</b><a href="https://deg.kr/shopbox/94e69c" target="_blank" rel="noopener sponsored">새 창에서 보기</a><button id="adClose" aria-label="광고 닫기">✕</button></div>
-<iframe id="adFrame" title="광고" data-src="https://deg.kr/shopbox/94e69c" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms"></iframe>
+<iframe id="shopFrame" title="광고" data-src="https://deg.kr/shopbox/94e69c" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms"></iframe>
 </div>
 <div class="p" id="log"></div>
 <div class="p" id="info"></div>
@@ -41,7 +41,7 @@ input{width:100px}.g{color:#5ce0a0}.r{color:#ff6b7c}.m{color:#93a3bd;font-size:1
 <button id="dj" class="on">🎧 DJ 모드</button><select id="tf"><option value="15m">15분</option><option value="1h">1시간</option><option value="4h">4시간</option><option value="1d">1일</option></select><button id="slow">⏱ 슬로모</button><button id="snd">🔇 비트</button><button id="adBtn">🛍 광고</button><input id="find" placeholder="심볼 검색">
 </div>
 <script>
-(()=>{const ad=document.getElementById('ad'),f=document.getElementById('adFrame'),b=document.getElementById('adBtn');
+(()=>{const ad=document.getElementById('ad'),f=document.getElementById('shopFrame'),b=document.getElementById('adBtn');
 function show(on){ad.hidden=!on;b.classList.toggle('on',on);if(on&&!f.src)f.src=f.dataset.src}
 b.onclick=()=>show(ad.hidden);document.getElementById('adClose').onclick=()=>show(false);
 show(innerWidth>760)})();
