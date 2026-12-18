@@ -28,7 +28,7 @@ input{width:100px}.g{color:#5ce0a0}.r{color:#ff6b7c}.m{color:#93a3bd;font-size:1
 </style>
 </head>
 <body>
-<div class="p" id="top"><h1>₿ 라스트 댄스 아레나</h1><div id="phase" style="font-weight:700"></div><div id="bar"><i id="needle"></i></div><div id="stat"></div><div class="m">RSI 70↑ 무대 점프 · 62↓ 나락 추락 · 객석은 뒤로 갈수록 낮은 RSI<br>※ computajunmunga.github.io 캐시 RSI · 투자 조언 아님</div></div>
+<div class="p" id="top"><h1>₿ 라스트 댄스 아레나</h1><div id="phase" style="font-weight:700"></div><div id="bar"><i id="needle"></i></div><div id="stat"></div><div class="m">RSI 70↑ 무대 점프 · 62↓ 나락 추락 · 객석은 뒤로 갈수록 낮은 RSI<br>※ 1시간 간격 데이터 갱신 · computajunmunga.github.io 캐시 RSI · 투자 조언 아님</div></div>
 <div class="p" id="rank"></div>
 <div class="p" id="ad" hidden>
 <div id="adHead"><b>광고 · 제휴 링크</b><a href="https://deg.kr/shopbox/94e69c" target="_blank" rel="noopener sponsored">새 창에서 보기</a><button id="adClose" aria-label="광고 닫기">✕</button></div>
@@ -58,8 +58,8 @@ async function csv(name){const r=await fetch(BASE+name+'?t='+Date.now(),{cache:'
  const[head,...rows]=(await r.text()).trim().split(/\r?\n/).map(l=>l.split(','));return rows.map(c=>Object.fromEntries(head.map((h,i)=>[h,c[i]])))}
 async function load(){
  for(const row of await csv('rsi_latest.csv')){const v=TFS.map(t=>parseFloat(row[KEY[t]]));if(row.symbol&&v.every(isFinite))book[row.symbol.replace(/USDT$/,'')]={v:Object.fromEntries(TFS.map((t,i)=>[t,v[i]])),rsi:v[TFS.indexOf(TF)]}}
- try{history=(await csv('rsi.csv')).map(r=>({ts:r.ts,v:TFS.map(t=>parseFloat(r[KEY[t]]))})).filter(r=>r.v.every(isFinite));stamp=history[history.length-1].ts;const age=Date.now()-new Date(new Date().getFullYear()+'-'+stamp.replace(' ','T'));stale=age>12*36e5}catch(e){stamp='알 수 없음'}
- wsState=stale?'오래된 자료':'최신'}
+ try{history=(await csv('rsi.csv')).map(r=>({ts:r.ts,v:TFS.map(t=>parseFloat(r[KEY[t]]))})).filter(r=>r.v.every(isFinite));stamp=history[history.length-1].ts;const age=Date.now()-new Date(new Date().getFullYear()+'-'+stamp.replace(' ','T'));stale=age>2*36e5}catch(e){stamp='알 수 없음'}
+ wsState=stale?'오래된 자료':'LIVE'}
 let SYM;
 try{await load();const major='ETH SOL XRP BNB DOGE ADA AVAX TRX LINK DOT TON SHIB SUI NEAR APT UNI RENDER PEPE ARB'.split(' ').filter(s=>book[s]);
  SYM=[...major,...Object.keys(book).filter(s=>s!=='BTC'&&!major.includes(s))];if(!book.BTC||!SYM.length)throw new Error('CSV에 데이터 없음')}
@@ -180,7 +180,7 @@ const phaseName=()=>market>.65?'🔥 광란의 불장':market>.15?'📈 상승 �
 function updateHud(){
  const avg=units.reduce((a,u)=>a+u.rsi,0)/N,on=units.filter(u=>u.slot>=0),low=units.filter(u=>u.rsi<30).length;
  $('phase').textContent=phaseName();$('needle').style.left=clamp(avg,0,100)+'%';
- $('stat').innerHTML=`<b class="${wsState==='최신'?'g':'r'}">● ${wsState}</b> ${TF}봉 · 자료 ${stamp} · 평균 RSI <b>${avg.toFixed(1)}</b> · 무대 <b class="g">${on.length}</b> · 과매도 <b class="r">${low}</b>`;
+ $('stat').innerHTML=`<b class="${wsState==='LIVE'?'g':'r'}">● ${wsState}</b> <span class="m">1시간 간격 갱신</span> · ${TF}봉 · 자료 ${stamp} · 평균 RSI <b>${avg.toFixed(1)}</b> · 무대 <b class="g">${on.length}</b> · 과매도 <b class="r">${low}</b>`;
  $('rank').innerHTML='<b>👑 무대 RSI TOP 8</b>'+on.sort((a,b)=>b.rsi-a.rsi).slice(0,8).map(u=>`<div data-i="${u.i}"><span>${u.s}</span><span class="${u.rsi<70?'r':'g'}">${u.rsi.toFixed(1)}</span></div>`).join('');
  if(picked){const u=picked;$('info').style.display='block';$('info').innerHTML=`<b style="font-size:17px">${u.s}</b><br>${TFS.map((t,i)=>`<div style="display:flex;gap:6px;align-items:center"><span style="width:28px">${t}</span><span style="height:8px;width:${book[u.s].v[t]*1.3}px;background:${TFC[i]}"></span>${book[u.s].v[t].toFixed(1)}</div>`).join('')}상태: ${{seat:'객석',jump:'무대로 점프',stage:u.rsi<70?'휘청거리는 중':'라스트 댄스',fall:'추락 중',sink:'나락',drop:'객석으로 낙하'}[u.mode]}<br>고점 RSI: ${u.peak?u.peak.toFixed(1):'-'}`}
  bossTag.write(`₿ BTC 형님  RSI ${btc.toFixed(0)}`,'#ffc24d');
